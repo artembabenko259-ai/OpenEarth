@@ -127,6 +127,100 @@ document.addEventListener('click', (e) => {
   }
 });
 
+// --- Routing System (OSRM) ---
+let waypoints = [];
+let routeMarkers = [];
+
+map.on('contextmenu', async (e) => {
+  const coords = e.lngLat;
+  
+  // Reset if we already have 2 points
+  if (waypoints.length >= 2) {
+    waypoints = [];
+    routeMarkers.forEach(m => m.remove());
+    routeMarkers = [];
+    if (map.getSource('route')) {
+      map.removeLayer('route-line');
+      map.removeSource('route');
+    }
+  }
+
+  waypoints.push([coords.lng, coords.lat]);
+  
+  // Add a sleek marker
+  const el = document.createElement('div');
+  el.style.width = '12px';
+  el.style.height = '12px';
+  el.style.background = waypoints.length === 1 ? '#38bdf8' : '#f43f5e'; // Blue for A, Red for B
+  el.style.borderRadius = '50%';
+  el.style.border = '2px solid #fff';
+  el.style.boxShadow = '0 0 10px rgba(0,0,0,0.5)';
+  
+  const marker = new maplibregl.Marker(el)
+    .setLngLat(coords)
+    .addTo(map);
+    
+  routeMarkers.push(marker);
+
+  // If we have both points, calculate route!
+  if (waypoints.length === 2) {
+    calculateRoute(waypoints[0], waypoints[1]);
+  }
+});
+
+async function calculateRoute(start, end) {
+  // Using public OSRM (Open Source Routing Machine) API
+  const url = `https://router.project-osrm.org/route/v1/driving/${start[0]},${start[1]};${end[0]},${end[1]}?overview=full&geometries=geojson`;
+  
+  try {
+    const res = await fetch(url);
+    const data = await res.json();
+    
+    if (data.routes && data.routes.length > 0) {
+      const routeGeoJSON = data.routes[0].geometry;
+      
+      // Draw the route on the map
+      if (map.getSource('route')) {
+        map.getSource('route').setData(routeGeoJSON);
+      } else {
+        map.addSource('route', {
+          'type': 'geojson',
+          'data': routeGeoJSON
+        });
+        map.addLayer({
+          'id': 'route-line',
+          'type': 'line',
+          'source': 'route',
+          'layout': {
+            'line-join': 'round',
+            'line-cap': 'round'
+          },
+          'paint': {
+            'line-color': '#a78bfa', // Taste-skill elegant purple
+            'line-width': 5,
+            'line-opacity': 0.8
+          }
+        });
+      }
+      
+      // Animate camera to fit the route
+      const coordinates = routeGeoJSON.coordinates;
+      const bounds = coordinates.reduce((bounds, coord) => {
+        return bounds.extend(coord);
+      }, new maplibregl.LngLatBounds(coordinates[0], coordinates[0]));
+      
+      map.fitBounds(bounds, {
+        padding: 60,
+        speed: 1.2,
+        curve: 1.5,
+        easing: (t) => t * (2 - t)
+      });
+    }
+  } catch(e) {
+    console.error("Routing failed:", e);
+  }
+}
+
 // --- Hotkeys ---
 document.addEventListener('keydown', (e) => {
   if (document.activeElement.tagName === 'INPUT') {
