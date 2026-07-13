@@ -12,8 +12,7 @@ const map = new maplibregl.Map({
 });
 
 map.on('load', () => {
-  // Add 3D building extrusion if building data exists in the tiles
-  // Note: Carto Dark Matter vector tiles have a 'building' layer, we can extrude it.
+  // Extrude buildings to 3D
   const layers = map.getStyle().layers;
   let labelLayerId;
   for (let i = 0; i < layers.length; i++) {
@@ -23,22 +22,21 @@ map.on('load', () => {
     }
   }
 
-  // Attempt to extrude buildings (depends on the vector tile source features)
   try {
     map.addLayer({
       'id': '3d-buildings',
-      'source': 'carto', // The source name in Dark Matter style
+      'source': 'carto',
       'source-layer': 'building',
       'type': 'fill-extrusion',
       'minzoom': 14,
       'paint': {
-        'fill-extrusion-color': '#1f1f1f',
-        'fill-extrusion-height': 15, // Fixed height since Carto might not have 'height' properties
+        'fill-extrusion-color': '#2a2a2a',
+        'fill-extrusion-height': 20, // Force buildings to be 20m tall
         'fill-extrusion-base': 0,
         'fill-extrusion-opacity': 0.8
       }
     }, labelLayerId);
-  } catch(e) {}
+  } catch(e) { console.error('Failed to extrude buildings', e); }
 });
 
 // UI Interactivity
@@ -72,7 +70,6 @@ async function executeSearch(query) {
       data.forEach(item => {
         const div = document.createElement('div');
         div.className = 'result-item';
-        // Format display name nicely
         const nameParts = item.display_name.split(',');
         const shortName = nameParts.slice(0, 2).join(',');
         
@@ -81,7 +78,6 @@ async function executeSearch(query) {
           searchInput.value = nameParts[0];
           searchResults.classList.remove('visible');
           
-          // Cinematic flight path
           map.flyTo({
             center: [parseFloat(item.lon), parseFloat(item.lat)],
             zoom: 14,
@@ -112,7 +108,7 @@ searchInput.addEventListener('input', (e) => {
   }
   debounceTimeout = setTimeout(() => {
     executeSearch(val);
-  }, 400); // 400ms debounce
+  }, 400);
 });
 
 document.getElementById('locate-btn').addEventListener('click', () => {
@@ -120,16 +116,40 @@ document.getElementById('locate-btn').addEventListener('click', () => {
   if (query) executeSearch(query);
 });
 
-// Hide dropdown when clicking outside
-document.addEventListener('click', (e) => {
-  if (!e.target.closest('.search-box')) {
-    searchResults.classList.remove('visible');
-  }
+
+// --- GPS Geolocation ---
+const geolocate = new maplibregl.GeolocateControl({
+  positionOptions: { enableHighAccuracy: true },
+  trackUserLocation: true,
+  showUserHeading: true
+});
+map.addControl(geolocate); // Native control added but hidden via CSS
+document.getElementById('gps-btn').addEventListener('click', () => {
+  geolocate.trigger();
 });
 
 // --- Routing System (OSRM) ---
 let waypoints = [];
 let routeMarkers = [];
+
+const navPanel = document.getElementById('nav-panel');
+const navSteps = document.getElementById('nav-steps');
+
+function formatDistance(meters) {
+  if (meters < 1000) return `${Math.round(meters)} m`;
+  return `${(meters / 1000).toFixed(1)} km`;
+}
+
+// Map maneuvers to icons
+function getManeuverIcon(type, modifier) {
+  if (type === 'depart') return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>`;
+  if (type === 'arrive') return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>`;
+  
+  if (modifier && modifier.includes('left')) return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`;
+  if (modifier && modifier.includes('right')) return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>`;
+  
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>`;
+}
 
 map.on('contextmenu', async (e) => {
   const coords = e.lngLat;
@@ -139,6 +159,7 @@ map.on('contextmenu', async (e) => {
     waypoints = [];
     routeMarkers.forEach(m => m.remove());
     routeMarkers = [];
+    navPanel.classList.add('hidden');
     if (map.getSource('route')) {
       map.removeLayer('route-line');
       map.removeSource('route');
@@ -169,17 +190,18 @@ map.on('contextmenu', async (e) => {
 });
 
 async function calculateRoute(start, end) {
-  // Using public OSRM (Open Source Routing Machine) API
-  const url = `https://router.project-osrm.org/route/v1/driving/${start[0]},${start[1]};${end[0]},${end[1]}?overview=full&geometries=geojson`;
+  // Using public OSRM with steps=true
+  const url = `https://router.project-osrm.org/route/v1/driving/${start[0]},${start[1]};${end[0]},${end[1]}?overview=full&geometries=geojson&steps=true`;
   
   try {
     const res = await fetch(url);
     const data = await res.json();
     
     if (data.routes && data.routes.length > 0) {
-      const routeGeoJSON = data.routes[0].geometry;
+      const route = data.routes[0];
+      const routeGeoJSON = route.geometry;
       
-      // Draw the route on the map
+      // Render Route Line
       if (map.getSource('route')) {
         map.getSource('route').setData(routeGeoJSON);
       } else {
@@ -191,16 +213,31 @@ async function calculateRoute(start, end) {
           'id': 'route-line',
           'type': 'line',
           'source': 'route',
-          'layout': {
-            'line-join': 'round',
-            'line-cap': 'round'
-          },
-          'paint': {
-            'line-color': '#a78bfa', // Taste-skill elegant purple
-            'line-width': 5,
-            'line-opacity': 0.8
-          }
+          'layout': { 'line-join': 'round', 'line-cap': 'round' },
+          'paint': { 'line-color': '#a78bfa', 'line-width': 5, 'line-opacity': 0.8 }
         });
+      }
+      
+      // Populate Turn-by-Turn Panel
+      navSteps.innerHTML = '';
+      if (route.legs && route.legs[0] && route.legs[0].steps) {
+        route.legs[0].steps.forEach(step => {
+          const maneuver = step.maneuver;
+          const instruction = maneuver.instruction || `${maneuver.type} ${maneuver.modifier || ''}`;
+          const distance = formatDistance(step.distance);
+          
+          const div = document.createElement('div');
+          div.className = 'nav-step';
+          div.innerHTML = `
+            <div class="step-icon">${getManeuverIcon(maneuver.type, maneuver.modifier)}</div>
+            <div>
+              <div class="step-instruction">${instruction}</div>
+              <div class="step-distance">${distance}</div>
+            </div>
+          `;
+          navSteps.appendChild(div);
+        });
+        navPanel.classList.remove('hidden');
       }
       
       // Animate camera to fit the route
@@ -221,7 +258,14 @@ async function calculateRoute(start, end) {
   }
 }
 
-// --- Hotkeys ---
+// Hide dropdown when clicking outside
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.search-box')) {
+    searchResults.classList.remove('visible');
+  }
+});
+
+// --- Autocomplete ---
 document.addEventListener('keydown', (e) => {
   if (document.activeElement.tagName === 'INPUT') {
     if (e.key === 'Enter') {

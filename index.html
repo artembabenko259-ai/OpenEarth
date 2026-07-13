@@ -13,6 +13,8 @@
     
     <!-- Ultra-Minimalist Floating Pill UI -->
     <div id="pill-widget">
+      <button id="gps-btn" title="My Location"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19 12c0 3.866-3.134 7-7 7s-7-3.134-7-7 3.134-7 7-7 7 3.134 7 7z"></path><line x1="12" y1="2" x2="12" y2="5"></line><line x1="12" y1="19" x2="12" y2="22"></line><line x1="22" y1="12" x2="19" y2="12"></line><line x1="5" y1="12" x2="2" y2="12"></line></svg></button>
+      <div class="divider"></div>
       <div class="search-box">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
         <div class="autocomplete-wrapper">
@@ -25,6 +27,12 @@
       <div class="divider"></div>
       <button class="active" id="btn-2d" title="2D Map [M]">2D</button>
       <button id="btn-3d" title="3D Drone [3]">3D</button>
+    </div>
+
+    <!-- Turn-by-turn Navigation Panel -->
+    <div id="nav-panel" class="hidden">
+      <h3>Route Instructions</h3>
+      <div id="nav-steps"></div>
     </div>
 
     <script type="module" src="/main.js"></script>
