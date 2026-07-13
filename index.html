@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OpenEarth GIS</title>
+    <link href="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css" rel="stylesheet" />
+    <link rel="stylesheet" href="./style.css">
+  </head>
+  <body>
+    <!-- The Map Container -->
+    <div id="map"></div>
+    
+    <!-- Ultra-Minimalist Floating Pill UI -->
+    <div id="pill-widget">
+      <div class="search-box">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <div class="autocomplete-wrapper">
+          <input type="text" id="search-input" value="Kharkiv" placeholder="Search city..." autocomplete="off" spellcheck="false" />
+          <div id="search-results" class="hidden"></div>
+        </div>
+      </div>
+      <div class="divider"></div>
+      <button id="locate-btn" title="Go [Enter]"><kbd>↵</kbd></button>
+      <div class="divider"></div>
+      <button class="active" id="btn-2d" title="2D Map [M]">2D</button>
+      <button id="btn-3d" title="3D Drone [3]">3D</button>
+    </div>
+
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>
